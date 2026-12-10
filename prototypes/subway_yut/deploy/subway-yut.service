@@ -1,0 +1,24 @@
+[Unit]
+Description=Seoul subway augmented Yut prototype
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/subway-yut
+ExecStart=/usr/bin/python3 -B /opt/subway-yut/server.py
+Environment=HOST=127.0.0.1
+Environment=PORT=8012
+Restart=on-failure
+RestartSec=3
+MemoryMax=96M
+CPUQuota=25%
+TasksMax=32
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

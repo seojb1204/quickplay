@@ -9,7 +9,7 @@ LINES=[
 ["서울역","회현","명동","충무로","동대문역사문화공원","동대문"],
 ["충정로","서대문","광화문","종로3가","을지로4가","동대문역사문화공원","청구","신금호","행당","왕십리"],
 ["약수","청구","신당"],
-["고속터미널","반포","논현","학동","강남구청","청담","뚝섬유원지","건대입구"],
+["고속터미널","반포","논현","학동","강남구청","청담","자양","건대입구"],
 ["잠실","석촌"],
 ["고속터미널","사평","신논현","언주","선정릉","삼성중앙","봉은사","종합운동장","삼전","석촌고분","석촌"]]
 COLORS=["#17499c","#159b57","#e88429","#24a4d5","#8859bd","#af7136","#788b2c","#e9508e","#ad9148"]
@@ -35,7 +35,7 @@ def moves(r,p,i):
  origin=p["pos"][i]
  if origin is None:return {}
  n=r["roll"]+p["boost"]
- if 0 in p["aug"] and r["roll"]>=4:n+=2
+ if 0 in p["aug"] and r["roll"]>=4 and not r.get("express_used",False):n+=2
  if 1 in p["aug"] and r["roll"]<=2:n+=1
  if 2 in p["aug"] and sum(origin in l for l in LINES)>1:n+=1
  if 10 in p["aug"] and p["pos"].count(origin)>1 and origin!=r["start"]:n+=1
@@ -54,6 +54,7 @@ def moves(r,p,i):
 def advance(r,extra):
  r["roll"]=0
  if extra:return
+ r["express_used"]=False
  r["turn"]=(r["turn"]+1)%len(r["players"])
  if r["turn"]==0:
   r["round"]+=1
@@ -96,7 +97,7 @@ def action(d):
   log(r,"경기 시작! 증강을 선택하세요.")
  elif a=="augment":
   n=d.get("n")
-  if n not in p["choices"]:raise ValueError("선택할 수 없는 증강")
+  if type(n) is not int or n not in p["choices"]:raise ValueError("선택할 수 없는 증강")
   p["aug"].append(n);p["choices"]=[]
   if n==4:p["shield"]=1
   if n==8:p["boost"]+=3
@@ -118,6 +119,7 @@ def action(d):
    available=moves(r,p,i)
    if dest not in available:raise ValueError("이동 불가")
    origin=p["pos"][i];path=available[dest];oldroll=r["roll"]
+   if 0 in p["aug"] and oldroll>=4:r["express_used"]=True
    stack=[j for j in range(2) if p["pos"][j]==origin] if origin!=r["start"] else [i]
    p["boost"]=0;p["ride"]=None
    for j in stack:p["pos"][j]=None if dest==r["goal"] else dest
@@ -126,6 +128,7 @@ def action(d):
     if j==ix:continue
     if x["ride"]==ix and origin in x["pos"]:
      x["pos"]=[(None if dest==r["goal"] else dest) if z==origin else z for z in x["pos"]];x["ride"]=None
+     continue  # A passenger travelling with this piece is not a capture target.
     if dest not in (r["start"],r["goal"]) and dest in x["pos"]:
      if 7 in p["aug"]:p["ride"]=j;continue
      if x["shield"]:x["shield"]=0;log(r,x["name"]+" 방어!");continue
@@ -153,7 +156,7 @@ const rows=[
 ['홍대입구','신촌','이대','아현','충정로','시청','을지로입구','을지로3가','을지로4가','동대문역사문화공원','신당','상왕십리','왕십리'],
 ['서울역','회현','명동','충무로','동대입구','약수','청구','신금호','행당'],
 ['경복궁','안국','종각','종로3가','종로5가','동대문','서대문','광화문'],
-['금호','옥수','압구정','신사','잠원','고속터미널','반포','논현','학동','강남구청','청담','뚝섬유원지','건대입구'],
+['금호','옥수','압구정','신사','잠원','고속터미널','반포','논현','학동','강남구청','청담','자양','건대입구'],
 ['사당','방배','서초','교대','강남','역삼','선릉','삼성','종합운동장','잠실새내','잠실','잠실나루','강변','구의','성수','뚝섬','한양대'],
 ['사평','신논현','언주','선정릉','삼성중앙','봉은사','삼전','석촌고분','석촌']];
 const ys=[150,245,55,340,445,535];
@@ -163,7 +166,7 @@ function sv(tag,attrs={},txt){let x=document.createElementNS('http://www.w3.org/
 stations.sort((a,b)=>a.localeCompare(b,'ko')).forEach(n=>['start','goal'].forEach(k=>$(k).append(el('option',{value:n},n))));
 $('start').value='서울역';$('goal').value='잠실';$('code').value=new URLSearchParams(location.search).get('room')||'';
 try{auth=JSON.parse(sessionStorage.getItem('yut')||'null')}catch{}
-async function api(action,extra={}){let res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...auth,...extra})});let data=await res.json();if(!res.ok)throw Error(data.error||'오류');return data}
+async function api(action,extra={}){let res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...auth,...extra})});if(res.status===429)throw Error('요청이 많습니다. 잠시 후 다시 시도하세요.');if(!res.headers.get('Content-Type')?.includes('application/json'))throw Error('서버에 연결할 수 없습니다. 잠시 후 다시 시도하세요.');let data=await res.json();if(!res.ok)throw Error(data.error||'오류');return data}
 async function perform(action,extra={}){if(busy)return;busy=true;try{$('notice').textContent='';let v=await api(action,{version:s?.version,...extra});if(action==='create'||action==='join'){auth=v;sessionStorage.setItem('yut',JSON.stringify(v));s=null}await refresh(true)}catch(e){$('notice').textContent=e.message}finally{busy=false}}
 async function refresh(force=false){if(!auth||busy&&!force)return;try{let v=await api('state');if(!s||v.version!==s.version||force){s=v;render()}}catch(e){$('notice').textContent=e.message}}
 function btn(text,fn,cls=''){let b=el('button',{class:cls},text);b.onclick=fn;return b}
@@ -193,4 +196,7 @@ class Handler(BaseHTTPRequestHandler):
    status=200
   except (ValueError,TypeError,KeyError,IndexError) as e:out={'error':str(e)};status=400
   b=json.dumps(out,ensure_ascii=False).encode();self.send_response(status);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
-if __name__=='__main__':ThreadingHTTPServer(('0.0.0.0',int(os.environ.get('PORT','8000'))),Handler).serve_forever()
+if __name__=='__main__':
+ server=ThreadingHTTPServer((os.environ.get('HOST','127.0.0.1'),int(os.environ.get('PORT','8000'))),Handler)
+ print('Subway Yut listening on %s:%s' % server.server_address,flush=True)
+ server.serve_forever()
