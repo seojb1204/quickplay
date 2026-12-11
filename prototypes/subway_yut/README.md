@@ -121,3 +121,13 @@ sudo rmdir /opt/subway-yut
 - 기존 3개 앱 PID 77486/77487/77458 유지, HTTPS 모두200. Nginx/DB/인증 수정 없음, 추가 유료 자원 없음.
 - 이번 서버 파일 SHA256: `123af5b06218440ec081eeadb3ff9343e64bbb8c3c02eaba588f46ddcbdfad91` (로컬/원격 일치). 위 이전 배포 수치는 당시 기록이다.
 - 복구: `sudo cp /opt/subway-yut/server.before-map-recovery.py /opt/subway-yut/server.py` 후 `sudo systemctl restart subway-yut`. 재시작 시 RAM 방 초기화. 완전 제거 시 이 백업 파일도 확인 후 함께 제거해야 한다.
+
+## 2026-12-12 후속: 표준 노선도 형태
+
+- 기본 화면을 수평·수직·45도 연결, 얇은 노선과 작은 역 표시로 변경했다. 정확한 지리 축척보다 가독성을 우선한다. 회색 점선은 미포함 2호선 서쪽 구간의 형태 안내이며 클릭/이동 불가다. 전체 수도권 노선 확장은 아니다.
+- 이전 지리형 지도는 `archive/geographic-map.html`에 보존하고 미사용 상태와 복원 참고 위치를 주석/README에 기록했다.
+- 69개 게임 역 좌표 누락 없음. 독립 검토에서 HTML 외 Python 구문이 이전과 같음을 확인. 필수 typecheck/lint/test 58개, 시제품 18개 통과.
+- 실제 AWS HTTPS 두 모바일 크기 브라우저로 지도 역 직접 터치 이동, 확대/전체 보기, 탭 종료 및 오프라인 복귀 확인. 실휴대폰 조작감과 전체 경기 재검증은 미실시.
+- 배포 전 사용516/가용392MiB → 배포 후 사용507/가용402MiB, CPU 짧은 표본 유휴100%, 시제품 약10.4MiB. 다른 서비스 PID 동일, HTTPS 모두200. Nginx/DB 변경 및 신규 비용 자원 없음.
+- 최신 배포 SHA256: `278d3353d45c9858470df79b1e21c5659ec582b297440bcca4c8c35ca4ff0f05`.
+- 직전 지리형 화면 배포본으로 복구: `sudo cp /opt/subway-yut/server.before-schematic.py /opt/subway-yut/server.py` 후 `sudo systemctl restart subway-yut`. 재시작 시 방 초기화. 완전 제거 시 백업 파일도 함께 확인한다.

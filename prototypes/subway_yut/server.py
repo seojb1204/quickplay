@@ -147,51 +147,64 @@ def action(d):
  r["version"]+=1;r["updated"]=now
  return {"ok":True}
 HTML=r'''<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>서울행 · 증강 윷놀이</title><style>
-*{box-sizing:border-box}body{margin:0;background:#101827;color:#eef3fa;font:15px system-ui,sans-serif}main{max-width:900px;margin:auto;padding:16px}h1{font-size:26px;margin:8px 0}small,.muted{color:#a7b5cb}section{background:#1c293c;border:1px solid #34435c;border-radius:16px;padding:14px;margin:12px 0}button,input,select{font:inherit;border-radius:10px;padding:12px;border:1px solid #53637d;background:#263750;color:white;min-height:44px}button{cursor:pointer;background:#3a64a5;font-weight:700}button:disabled{opacity:.45}input,select{width:100%;margin:5px 0}button.primary{background:#62e0ad;color:#10291e;border:0;width:100%}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.map{overflow:auto;background:#f5f8fc;border-radius:12px;max-height:60vh;touch-action:pan-x pan-y}svg{display:block;width:100%;height:auto}svg text{font-size:18px;font-weight:600;fill:#243247;paint-order:stroke;stroke:#f5f8fc;stroke-width:5px;stroke-linejoin:round;pointer-events:none}svg .station{cursor:pointer}svg .hit{fill:transparent;stroke:none}svg .reachable{stroke:#f9dc6b;stroke-width:3;fill:#846b1c}#notice{color:#f6cb70;min-height:22px}#players{display:flex;gap:8px;flex-wrap:wrap}.player{padding:8px;border:1px solid #43516b;border-radius:10px;flex:1;min-width:120px}.active{border-color:#62e0ad}.choice{width:100%;text-align:left;margin:5px 0}.choice span{display:block;font-weight:400;font-size:13px}.log{font-size:13px;max-height:100px;overflow:auto}#moves{max-height:160px;overflow:auto;display:flex;gap:6px;flex-wrap:wrap}#moves button{font-size:12px;padding:7px}#game[hidden],#lobby[hidden]{display:none}label{font-size:12px;color:#bac9dc}
-</style><main><small>SEOUL LINE / PLAYTEST 0.1</small><h1>서울행 · 증강 윷놀이</h1><div class="muted">친구와 같은 방에서 목적지까지 달려가세요.</div><div id="notice"></div><section id="lobby"><p class="muted" style="font-size:13px">카카오톡 등 앱 안에서 열었다면 메뉴에서 Chrome·Safari로 연 뒤 입장하세요. 같은 브라우저에서는 탭을 닫아도 방에 복귀할 수 있습니다.</p><label>닉네임</label><input id="name" maxlength="16" placeholder="승객"><div class="row"><div><label>출발역</label><select id="start"></select></div><div><label>도착역</label><select id="goal"></select></div></div><button class="primary" id="create">새 방 만들기</button><hr><input id="code" placeholder="친구 방 코드" maxlength="6"><button class="primary" id="join">친구 방 입장</button></section><div id="game" hidden><section><div class="row"><strong id="room"></strong><button id="share">초대 링크 복사</button><button id="leave">나가기</button></div><div id="route"></div><div id="players"></div><div id="status"></div><button id="begin" class="primary" hidden>경기 시작</button><div id="augment"></div></section><section><div class="row"><strong id="turn"></strong><button id="roll">윷 던지기</button></div><div id="result"></div><div class="row"><button id="p0">말 1</button><button id="p1">말 2</button></div><div id="moves"></div><small>노란 역을 누르거나 위 목록에서 이동할 역을 선택하세요. 확대해서 역 이름을 확인하고 지도를 움직이세요. 큰 흰 원은 게임 내 환승역입니다.</small><div class="row" style="margin:8px 0"><button id="zoomOut" aria-label="지도 축소">−</button><button id="zoomFit">전체 보기</button><button id="zoomIn" aria-label="지도 확대">＋</button></div><div id="lineLegend" class="row" style="margin:8px 0;font-size:12px"></div><div class="map" id="mapViewport"><svg id="map" viewBox="0 0 1500 1230" role="img" aria-label="서울 지하철 게임 구간 노선도"></svg></div></section><section><strong>경기 기록</strong><div class="log" id="log"></div></section></div><section class="muted">서울 지하철의 도심·한강·강남 배치를 반영한 게임 구간도입니다. 포함된 역·연결만 이동할 수 있으며 전체 수도권 노선도는 아닙니다. 두 말을 도착시키면 승리. 윷·모·잡기는 추가 턴, 같은 역의 내 말은 자동 업기. 목적지는 지나쳐도 도착 인정. 30라운드 제한. 서버 재시작 시 방이 사라집니다.</section></main><script>
+*{box-sizing:border-box}body{margin:0;background:#101827;color:#eef3fa;font:15px system-ui,sans-serif}main{max-width:900px;margin:auto;padding:16px}h1{font-size:26px;margin:8px 0}small,.muted{color:#a7b5cb}section{background:#1c293c;border:1px solid #34435c;border-radius:16px;padding:14px;margin:12px 0}button,input,select{font:inherit;border-radius:10px;padding:12px;border:1px solid #53637d;background:#263750;color:white;min-height:44px}button{cursor:pointer;background:#3a64a5;font-weight:700}button:disabled{opacity:.45}input,select{width:100%;margin:5px 0}button.primary{background:#62e0ad;color:#10291e;border:0;width:100%}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.map{overflow:auto;background:#ffffff;border-radius:12px;max-height:60vh;touch-action:pan-x pan-y}svg{display:block;width:100%;height:auto}svg text{font-size:17px;font-weight:500;fill:#243247;paint-order:stroke;stroke:#ffffff;stroke-width:5px;stroke-linejoin:round;pointer-events:none}svg .station{cursor:pointer}svg .hit{fill:transparent;stroke:none}svg .reachable{stroke:#f9dc6b;stroke-width:3;fill:#846b1c}#notice{color:#f6cb70;min-height:22px}#players{display:flex;gap:8px;flex-wrap:wrap}.player{padding:8px;border:1px solid #43516b;border-radius:10px;flex:1;min-width:120px}.active{border-color:#62e0ad}.choice{width:100%;text-align:left;margin:5px 0}.choice span{display:block;font-weight:400;font-size:13px}.log{font-size:13px;max-height:100px;overflow:auto}#moves{max-height:160px;overflow:auto;display:flex;gap:6px;flex-wrap:wrap}#moves button{font-size:12px;padding:7px}#game[hidden],#lobby[hidden]{display:none}label{font-size:12px;color:#bac9dc}
+</style><main><small>SEOUL LINE / PLAYTEST 0.1</small><h1>서울행 · 증강 윷놀이</h1><div class="muted">친구와 같은 방에서 목적지까지 달려가세요.</div><div id="notice"></div><section id="lobby"><p class="muted" style="font-size:13px">카카오톡 등 앱 안에서 열었다면 메뉴에서 Chrome·Safari로 연 뒤 입장하세요. 같은 브라우저에서는 탭을 닫아도 방에 복귀할 수 있습니다.</p><label>닉네임</label><input id="name" maxlength="16" placeholder="승객"><div class="row"><div><label>출발역</label><select id="start"></select></div><div><label>도착역</label><select id="goal"></select></div></div><button class="primary" id="create">새 방 만들기</button><hr><input id="code" placeholder="친구 방 코드" maxlength="6"><button class="primary" id="join">친구 방 입장</button></section><div id="game" hidden><section><div class="row"><strong id="room"></strong><button id="share">초대 링크 복사</button><button id="leave">나가기</button></div><div id="route"></div><div id="players"></div><div id="status"></div><button id="begin" class="primary" hidden>경기 시작</button><div id="augment"></div></section><section><div class="row"><strong id="turn"></strong><button id="roll">윷 던지기</button></div><div id="result"></div><div class="row"><button id="p0">말 1</button><button id="p1">말 2</button></div><div id="moves"></div><small>노란 역을 누르거나 위 목록에서 이동할 역을 선택하세요. 확대해서 역 이름을 확인하고 지도를 움직이세요. 큰 흰 원은 게임 내 환승역입니다.</small><div class="row" style="margin:8px 0"><button id="zoomOut" aria-label="지도 축소">−</button><button id="zoomFit">전체 보기</button><button id="zoomIn" aria-label="지도 확대">＋</button></div><div id="lineLegend" class="row" style="margin:8px 0;font-size:12px"></div><div class="map" id="mapViewport"><svg id="map" viewBox="0 0 1500 1230" role="img" aria-label="서울 지하철 게임 구간 노선도"></svg></div></section><section><strong>경기 기록</strong><div class="log" id="log"></div></section></div><section class="muted">직선과 45도 연결로 정돈한 서울 지하철 게임 노선도입니다. 회색 점선은 순환 형태를 보여 주는 미포함 구간이며 이동할 수 없습니다. 포함된 역·연결만 이동할 수 있으며 전체 수도권 노선도는 아닙니다. 두 말을 도착시키면 승리. 윷·모·잡기는 추가 턴, 같은 역의 내 말은 자동 업기. 목적지는 지나쳐도 도착 인정. 30라운드 제한. 서버 재시작 시 방이 사라집니다.</section></main><script>
 const L=__LINES__, C=__COLORS__, A=__AUGS__, stations=[...new Set(L.flat())], $=id=>document.getElementById(id);
 let auth=null,s=null,piece=0,busy=false,selectedPath=null,mapZoom=1;
 const PC=['#ff7272','#65b6ff','#ffd46b','#c9a1ff'];
-// Independently drawn partial schematic: station order and relative geography follow Seoul routes.
+// Default octilinear transit diagram. Previous geographic renderer is preserved
+// in archive/geographic-map.html (not served). Game edges remain defined by L.
 const coords={
- '홍대입구':[80,360],'신촌':[170,310],'이대':[260,260],'아현':[340,210],
- '충정로':[420,210],'시청':[500,210],'을지로입구':[600,210],'을지로3가':[700,210],
- '을지로4가':[800,210],'동대문역사문화공원':[920,210],'신당':[1020,280],
- '상왕십리':[1100,320],'왕십리':[1180,370],'한양대':[1220,430],'뚝섬':[1260,490],
- '성수':[1300,550],'건대입구':[1310,620],'구의':[1360,680],'강변':[1360,750],
- '잠실나루':[1290,820],'잠실':[1210,880],'잠실새내':[1130,930],
- '종합운동장':[1040,990],'삼성':[950,1040],'선릉':[850,1080],'역삼':[760,1110],
- '강남':[660,1140],'교대':[560,1140],'서초':[450,1140],'방배':[340,1140],'사당':[230,1140],
- '서울역':[520,390],'종각':[590,130],'종로3가':[700,130],'종로5가':[810,130],'동대문':[920,130],
- '경복궁':[530,60],'안국':[620,60],'충무로':[770,310],'동대입구':[850,370],
- '약수':[900,450],'금호':[940,520],'옥수':[940,590],'압구정':[940,720],
- '신사':[740,770],'잠원':[650,820],'고속터미널':[560,920],
- '회현':[610,390],'명동':[690,350],'서대문':[420,130],'광화문':[520,80],
- '청구':[1020,410],'신금호':[1100,460],'행당':[1180,460],
- '반포':[650,890],'논현':[740,850],'학동':[830,810],'강남구청':[950,780],
- '청담':[1100,720],'자양':[1230,650],
- '석촌':[1360,1010],'사평':[640,950],'신논현':[720,950],'언주':[800,950],
- '선정릉':[880,950],'삼성중앙':[960,930],'봉은사':[1040,910],
- '삼전':[1150,1010],'석촌고분':[1250,1010]
+ '홍대입구':[200,350],'신촌':[260,290],'이대':[320,230],'아현':[400,230],
+ '충정로':[480,230],'시청':[560,230],'을지로입구':[640,230],'을지로3가':[720,230],
+ '을지로4가':[800,230],'동대문역사문화공원':[900,230],'신당':[980,230],
+ '상왕십리':[1060,230],'왕십리':[1140,310],'한양대':[1200,370],'뚝섬':[1260,430],
+ '성수':[1320,490],'건대입구':[1320,570],'구의':[1320,650],'강변':[1320,730],
+ '잠실나루':[1240,810],'잠실':[1160,890],'잠실새내':[1080,970],
+ '종합운동장':[1000,1050],'삼성':[900,1050],'선릉':[800,1050],'역삼':[700,1050],
+ '강남':[600,1050],'교대':[500,1050],'서초':[420,1050],'방배':[340,1050],'사당':[260,1050],
+ '서울역':[520,410],'종각':[640,130],'종로3가':[720,130],'종로5가':[810,130],'동대문':[900,130],
+ '경복궁':[540,60],'안국':[630,60],'충무로':[720,330],'동대입구':[800,410],
+ '약수':[860,470],'금호':[920,530],'옥수':[920,610],'압구정':[920,750],
+ '신사':[740,810],'잠원':[620,870],'고속터미널':[500,930],
+ '회현':[600,410],'명동':[660,390],'서대문':[440,150],'광화문':[540,110],
+ '청구':[980,390],'신금호':[1060,450],'행당':[1140,450],
+ '반포':[600,910],'논현':[700,870],'학동':[800,830],'강남구청':[980,810],
+ '청담':[1100,750],'자양':[1240,650],
+ '석촌':[1360,1070],'사평':[600,980],'신논현':[700,980],'언주':[800,980],
+ '선정릉':[900,980],'삼성중앙':[960,920],'봉은사':[1040,900],
+ '삼전':[1120,1070],'석촌고분':[1240,1070]
 };
 const labelOffsets={
- '경복궁':[0,-20],'안국':[0,-20],'광화문':[-16,4,'end'],
- '서대문':[-16,4,'end'],'시청':[0,29],'종로3가':[0,-20],
- '을지로입구':[0,-20],'을지로3가':[0,29],'을지로4가':[0,-20],
- '동대문역사문화공원':[-14,46,'end'],'신당':[18,2,'start'],
- '왕십리':[-18,4,'end'],'한양대':[-16,5,'end'],'뚝섬':[-16,5,'end'],
- '성수':[-16,5,'end'],'건대입구':[20,-8,'start'],'구의':[18,5,'start'],
- '강변':[18,5,'start'],'잠실나루':[18,10,'start'],'잠실':[20,10,'start'],
- '잠실새내':[10,27,'start'],'종합운동장':[-15,-21,'end'],
- '충무로':[-16,-14,'end'],'동대입구':[18,-3,'start'],'약수':[-18,5,'end'],
- '금호':[-18,5,'end'],'옥수':[-18,5,'end'],'압구정':[18,6,'start'],
- '잠원':[-16,-10,'end'],'고속터미널':[-18,5,'end'],
- '청구':[0,-21],'신금호':[0,28],'행당':[0,28],
- '논현':[0,28],'학동':[0,28],'강남구청':[0,28],'청담':[0,28],
- '자양':[-12,-19,'end'],'사평':[0,28],'신논현':[0,28],'언주':[0,28],
- '선정릉':[0,28],'삼성중앙':[-10,-20,'end'],'봉은사':[16,5,'start'],
- '삼전':[0,28],'석촌고분':[0,28],'석촌':[18,5,'start']
+ '경복궁':[0,-19],'안국':[0,-19],'광화문':[-14,4,'end'],
+ '서대문':[-14,4,'end'],'시청':[0,27],'종로3가':[0,-20],
+ '을지로입구':[0,-20],'을지로3가':[0,27],'을지로4가':[0,-20],
+ '동대문역사문화공원':[-12,42,'end'],'신당':[0,-20],
+ '왕십리':[-16,4,'end'],'한양대':[-16,5,'end'],'뚝섬':[-16,5,'end'],
+ '성수':[-16,5,'end'],'건대입구':[16,5,'start'],'구의':[16,5,'start'],
+ '강변':[16,5,'start'],'잠실나루':[16,8,'start'],'잠실':[16,8,'start'],
+ '잠실새내':[16,8,'start'],'종합운동장':[-15,32,'end'],
+ '충무로':[-16,-14,'end'],'동대입구':[16,-5,'start'],'약수':[-16,5,'end'],
+ '금호':[-16,5,'end'],'옥수':[-16,5,'end'],'압구정':[16,6,'start'],
+ '잠원':[-16,-10,'end'],'고속터미널':[-16,5,'end'],
+ '청구':[0,-20],'신금호':[0,27],'행당':[0,27],
+ '논현':[0,27],'학동':[0,27],'강남구청':[0,27],'청담':[0,27],
+ '자양':[-12,-19,'end'],'사평':[0,27],'신논현':[0,27],'언주':[0,27],
+ '선정릉':[0,27],'삼성중앙':[-12,-10,'end'],'봉은사':[14,5,'start'],
+ '삼전':[0,27],'석촌고분':[0,27],'석촌':[14,5,'start']
 };
+// Insert one 45-degree bend where stations do not share an axis or diagonal.
+function transitPoints(points){
+ const out=[points[0]];
+ for(let i=1;i<points.length;i++){
+  const [x,y]=out[out.length-1],[nx,ny]=points[i],dx=nx-x,dy=ny-y;
+  if(dx&&dy&&Math.abs(dx)!==Math.abs(dy)){
+   const d=Math.min(Math.abs(dx),Math.abs(dy));out.push([x+Math.sign(dx)*d,y+Math.sign(dy)*d]);
+  }
+  out.push(points[i]);
+ }
+ return out.map(p=>p.join(',')).join(' ');
+}
 function el(tag,attrs={},txt){let x=document.createElement(tag);for(const [k,v] of Object.entries(attrs))x.setAttribute(k,v);if(txt!==undefined)x.textContent=txt;return x}
 function sv(tag,attrs={},txt){let x=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))x.setAttribute(k,v);if(txt!==undefined)x.textContent=txt;return x}
 stations.sort((a,b)=>a.localeCompare(b,'ko')).forEach(n=>['start','goal'].forEach(k=>$(k).append(el('option',{value:n},n))));
@@ -293,24 +306,34 @@ window.addEventListener('resize',()=>setMapZoom(mapZoom));
 // Draw separate track layers: a crossing without a station circle is not a transfer.
 function draw(av){
  const m=$('map');m.replaceChildren();
- m.append(sv('rect',{width:1500,height:1230,fill:'#f5f8fc'}));
- m.append(sv('path',{d:'M-30 620 C200 750 620 760 820 690 S1030 570 1190 710 S1390 830 1530 700',fill:'none',stroke:'#c8e6f5','stroke-width':52}));
- m.append(sv('text',{x:480,y:705,style:'font-size:26px;fill:#6c9bb8;stroke:none;letter-spacing:12px'},'한 강'));
- m.append(sv('text',{x:150,y:100,style:'font-size:30px;fill:#c6ced8;stroke:none'},'도심'));
- m.append(sv('text',{x:790,y:870,style:'font-size:30px;fill:#c6ced8;stroke:none'},'강남'));
- m.append(sv('text',{x:90,y:1188,style:'font-size:16px;fill:#697b8c;stroke:none'},'2호선 서쪽 구간 등 미포함 · 표시된 연결만 이동 가능'));
+ m.append(sv('rect',{width:1500,height:1230,fill:'#ffffff'}));
+ // Quiet angular river and a noninteractive context line, separate from game tracks.
+ m.append(sv('path',{d:'M0 660 L260 660 L380 780 L760 780 L960 580 L1100 580 L1380 860 L1500 860',fill:'none',stroke:'#e4f2f8','stroke-width':30}));
+ m.append(sv('text',{x:450,y:765,style:'font-size:18px;fill:#91adbc;stroke:none'},'한강'));
+ m.append(sv('polyline',{points:'200,350 140,410 140,930 260,1050',fill:'none',stroke:'#bac2ca','stroke-width':4,'stroke-dasharray':'9 9','stroke-linejoin':'round'}));
+ m.append(sv('text',{x:162,y:650,transform:'rotate(-90 162 650)',style:'font-size:18px;fill:#8a949f;stroke:white'},'2호선 미포함 구간 · 이동 불가'));
+ m.append(sv('text',{x:90,y:1188,style:'font-size:17px;fill:#697b8c;stroke:none'},'실선: 게임 이동 구간    회색 점선: 미포함 구간(형태 안내)    큰 원: 게임 내 환승역'));
  L.forEach((line,j)=>{
   const points=[];
-  line.forEach(n=>{if(j===4&&n==='동대문역사문화공원')points.push([840,245],[885,245]);points.push(coords[n]);});
-  const path=points.map(x=>x.join(',')).join(' ');
-  m.append(sv('polyline',{points:path,fill:'none',stroke:'#f5f8fc','stroke-width':12,'stroke-linejoin':'round','stroke-linecap':'round'}));
-  m.append(sv('polyline',{'data-line':j+1,points:path,fill:'none',stroke:C[j],'stroke-width':7,'stroke-linejoin':'round','stroke-linecap':'round'}));
+  line.forEach(n=>{
+   // Parallel routes retain separate tracks; crossings alone are not transfers.
+   if(j===4&&n==='종로3가')points.push([560,90],[680,90]);
+   if(j===4&&n==='동대문역사문화공원')points.push([820,250],[880,250]);
+   if(j===4&&n==='청구')points.push([920,250],[920,330]);
+   if(j===3&&n==='동대문역사문화공원')points.push([740,310],[820,310]);
+   if(j===2&&n==='신사')points.push([860,750],[800,810]);
+   if(j===2&&n==='잠원')points.push([680,810]);
+   points.push(coords[n]);
+  });
+  const path=transitPoints(points);
+  m.append(sv('polyline',{points:path,fill:'none',stroke:'#ffffff','stroke-width':9,'stroke-linejoin':'round','stroke-linecap':'round'}));
+  m.append(sv('polyline',{'data-line':j+1,points:path,fill:'none',stroke:C[j],'stroke-width':4,'stroke-linejoin':'round','stroke-linecap':'round'}));
  });
  stations.forEach(n=>{
   const [x,y]=coords[n],transfer=L.filter(l=>l.includes(n)).length>1;
   const g=sv('g',{'data-station':n,class:'station'});
   if(av[n])g.append(sv('circle',{cx:x,cy:y,r:18,fill:'#ffe985',stroke:'#b18300','stroke-width':2}));
-  g.append(sv('circle',{cx:x,cy:y,r:transfer?11:6,fill:'#fff',stroke:transfer?'#34465a':'#617186','stroke-width':transfer?3:2}));
+  g.append(sv('circle',{cx:x,cy:y,r:transfer?9:4,fill:'#fff',stroke:transfer?'#34465a':'#617186','stroke-width':transfer?2.5:1.5}));
   const [dx,dy,anchor]=labelOffsets[n]||[0,-18,'middle'];
   const label=sv('text',{x:x+dx,y:y+dy,'text-anchor':anchor||'middle'});
   if(n==='동대문역사문화공원'){

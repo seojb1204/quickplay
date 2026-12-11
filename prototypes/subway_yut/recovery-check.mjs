@@ -20,7 +20,11 @@ try{
  for(const x of [p,q]){await x.locator('.choice').first().waitFor();await x.locator('.choice').first().tap();await x.waitForFunction(()=>!busy);}
  await new Promise(r=>setTimeout(r,1200));await p.evaluate(()=>refresh(true));
  await p.locator('#roll').tap();await p.waitForFunction(()=>!busy&&s.moves.length>0);
- await p.evaluate(()=>document.querySelector('#moves button').click());await p.waitForFunction(()=>!busy);
+ const destination=await p.locator('#moves button').first().innerText();
+ await p.locator('#zoomIn').tap();await p.locator('#zoomIn').tap();
+ await p.locator(`[data-station="${destination}"] .hit`).tap();await p.waitForFunction(()=>!busy);
+ assert.equal(await p.evaluate(()=>s.players[s.me].pos[0]),destination);
+ await p.locator('#zoomFit').tap();
  const expected=await p.evaluate(()=>({me:s.me,pos:s.players[s.me].pos,code:s.code}));
  assert.equal(await p.evaluate(()=>stations.every(n=>coords[n]?.every(Number.isFinite))),true);
  await p.locator('#zoomIn').tap();assert.equal(await p.evaluate(()=>mapZoom),1.5);
