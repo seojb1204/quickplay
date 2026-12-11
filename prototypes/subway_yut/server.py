@@ -61,31 +61,66 @@ def advance(r,extra):
   if r["round"] in (3,6,9):
    for p in r["players"]:p["choices"]=options(r,p)
   if r["round"]>30:r["winner"]=-1
-def action(d):
+def bot_step(r,now):
+ # One legal action per interval, only while an authenticated player is watching.
+ # No background thread, external model, privileged dice, or client bot commands.
+ if r.get("mode")!="ai" or not r["started"] or r["winner"] is not None or now<r.get("bot_due",0):return
+ if any(p["choices"] for p in r["players"] if not p.get("bot")):return
+ ix=1;p=r["players"][ix]
+ if p["choices"]:
+  priority=[1,2,0,4,3,6,5,10,11,8,9,7]
+  command=dict(action="augment",n=min(p["choices"],key=priority.index))
+ elif r["turn"]!=ix:return
+ elif not r["roll"]:command=dict(action="roll")
+ else:
+  candidates=[]
+  for i,origin in enumerate(p["pos"]):
+   if origin is None:continue
+   stack=p["pos"].count(origin) if origin!=r["start"] else 1
+   for dest in moves(r,p,i):
+    finish=1000*stack if dest==r["goal"] else 0
+    capture=sum(q["pos"].count(dest) for j,q in enumerate(r["players"]) if j!=ix and not q["shield"] and q["ride"]!=ix) if dest not in (r["start"],r["goal"]) and 7 not in p["aug"] else 0
+    progress=(distance(origin,r["goal"])-distance(dest,r["goal"]))*stack
+    score=finish+capture*35+progress*8-distance(dest,r["goal"])
+    candidates.append((score,-i,dest))
+  if not candidates:return  # roll already advances when neither piece can move.
+  _,neg_i,dest=max(candidates);command=dict(action="move",piece=-neg_i,dest=dest)
+ action(dict(command,code=r["code"],token=p["token"],version=r["version"]),_bot=True)
+
+def action(d,*,_bot=False):
  now=time.time()
  for k in list(ROOMS):
   if now-ROOMS[k]["updated"]>7200:del ROOMS[k]
  a=d.get("action")
  if a=="create":
   if len(ROOMS)>=100:raise ValueError("방이 가득 찼습니다")
+  mode=d.get("mode","friends")
+  if mode not in ("friends","ai"):raise ValueError("잘못된 대전 모드")
   start=d.get("start","서울역");goal=d.get("goal","잠실")
   if start not in G or goal not in G or not 4<=distance(start,goal)<=20:raise ValueError("4~20역 거리의 출발·도착역을 선택하세요")
   k=secrets.token_hex(3).upper();p=player(d.get("name",""))
-  ROOMS[k]=dict(code=k,players=[p],start=start,goal=goal,round=1,turn=0,roll=0,started=False,winner=None,log=[],version=0,updated=now)
+  ROOMS[k]=dict(code=k,players=[p],mode=mode,start=start,goal=goal,round=1,turn=0,roll=0,started=False,winner=None,log=[],version=0,updated=now)
+  if mode=="ai":
+   bot=player("AI 기관사");bot["bot"]=True;ROOMS[k]["players"].append(bot)
+   action(dict(action="start",code=k,token=p["token"],version=0))
   return {"code":k,"token":p["token"]}
  k=str(d.get("code","")).upper();r=ROOMS.get(k)
  if not r:raise ValueError("방이 없거나 만료됐습니다")
  if a=="join":
+  if r.get("mode")=="ai":raise ValueError("AI 연습방에는 참여할 수 없습니다")
   if r["started"] or len(r["players"])>=4:raise ValueError("이미 시작했거나 방이 가득 찼습니다")
   p=player(d.get("name",""));r["players"].append(p);r["version"]+=1
   return {"code":k,"token":p["token"]}
  ix=next((i for i,p in enumerate(r["players"]) if p["token"]==d.get("token")),-1)
  if ix<0:raise ValueError("입장 권한이 없습니다")
  p=r["players"][ix]
+ if p.get("bot") and not _bot:raise ValueError("AI는 서버에서만 조작합니다")
  if a=="state":
-  view={k:v for k,v in r.items() if k!="players"}
+  bot_step(r,now)
+  view={k:v for k,v in r.items() if k not in ("players","bot_due")}
   view["players"]=[{k:v for k,v in x.items() if k!="token" and (k!="choices" or j==ix)} for j,x in enumerate(r["players"])]
   view["me"]=ix
+  view["waitingForAugments"]=any(x["choices"] for x in r["players"])
   view["expiresAt"]=int((r["updated"]+7200)*1000)
   view["moves"]=[moves(r,p,i) for i in range(2)] if r["started"] and r["winner"] is None and r["turn"]==ix and r["roll"] else []
   return view
@@ -145,10 +180,11 @@ def action(d):
    if r["winner"] is None:advance(r,oldroll>=4 or captured)
  else:raise ValueError("알 수 없는 요청")
  r["version"]+=1;r["updated"]=now
+ if r.get("mode")=="ai":r["bot_due"]=now+0.8
  return {"ok":True}
 HTML=r'''<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>서울행 · 증강 윷놀이</title><style>
-*{box-sizing:border-box}body{margin:0;background:#101827;color:#eef3fa;font:15px system-ui,sans-serif}main{max-width:900px;margin:auto;padding:16px}h1{font-size:26px;margin:8px 0}small,.muted{color:#a7b5cb}section{background:#1c293c;border:1px solid #34435c;border-radius:16px;padding:14px;margin:12px 0}button,input,select{font:inherit;border-radius:10px;padding:12px;border:1px solid #53637d;background:#263750;color:white;min-height:44px}button{cursor:pointer;background:#3a64a5;font-weight:700}button:disabled{opacity:.45}input,select{width:100%;margin:5px 0}button.primary{background:#62e0ad;color:#10291e;border:0;width:100%}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.map{overflow:auto;background:#ffffff;border-radius:12px;max-height:60vh;touch-action:pan-x pan-y}svg{display:block;width:100%;height:auto}svg text{font-size:17px;font-weight:500;fill:#243247;paint-order:stroke;stroke:#ffffff;stroke-width:5px;stroke-linejoin:round;pointer-events:none}svg .station{cursor:pointer}svg .hit{fill:transparent;stroke:none}svg .reachable{stroke:#f9dc6b;stroke-width:3;fill:#846b1c}#notice{color:#f6cb70;min-height:22px}#players{display:flex;gap:8px;flex-wrap:wrap}.player{padding:8px;border:1px solid #43516b;border-radius:10px;flex:1;min-width:120px}.active{border-color:#62e0ad}.choice{width:100%;text-align:left;margin:5px 0}.choice span{display:block;font-weight:400;font-size:13px}.log{font-size:13px;max-height:100px;overflow:auto}#moves{max-height:160px;overflow:auto;display:flex;gap:6px;flex-wrap:wrap}#moves button{font-size:12px;padding:7px}#game[hidden],#lobby[hidden]{display:none}label{font-size:12px;color:#bac9dc}
-</style><main><small>SEOUL LINE / PLAYTEST 0.1</small><h1>서울행 · 증강 윷놀이</h1><div class="muted">친구와 같은 방에서 목적지까지 달려가세요.</div><div id="notice"></div><section id="lobby"><p class="muted" style="font-size:13px">카카오톡 등 앱 안에서 열었다면 메뉴에서 Chrome·Safari로 연 뒤 입장하세요. 같은 브라우저에서는 탭을 닫아도 방에 복귀할 수 있습니다.</p><label>닉네임</label><input id="name" maxlength="16" placeholder="승객"><div class="row"><div><label>출발역</label><select id="start"></select></div><div><label>도착역</label><select id="goal"></select></div></div><button class="primary" id="create">새 방 만들기</button><hr><input id="code" placeholder="친구 방 코드" maxlength="6"><button class="primary" id="join">친구 방 입장</button></section><div id="game" hidden><section><div class="row"><strong id="room"></strong><button id="share">초대 링크 복사</button><button id="leave">나가기</button></div><div id="route"></div><div id="players"></div><div id="status"></div><button id="begin" class="primary" hidden>경기 시작</button><div id="augment"></div></section><section><div class="row"><strong id="turn"></strong><button id="roll">윷 던지기</button></div><div id="result"></div><div class="row"><button id="p0">말 1</button><button id="p1">말 2</button></div><div id="moves"></div><small>노란 역을 누르거나 위 목록에서 이동할 역을 선택하세요. 확대해서 역 이름을 확인하고 지도를 움직이세요. 큰 흰 원은 게임 내 환승역입니다.</small><div class="row" style="margin:8px 0"><button id="zoomOut" aria-label="지도 축소">−</button><button id="zoomFit">전체 보기</button><button id="zoomIn" aria-label="지도 확대">＋</button></div><div id="lineLegend" class="row" style="margin:8px 0;font-size:12px"></div><div class="map" id="mapViewport"><svg id="map" viewBox="0 0 1500 1230" role="img" aria-label="서울 지하철 게임 구간 노선도"></svg></div></section><section><strong>경기 기록</strong><div class="log" id="log"></div></section></div><section class="muted">직선과 45도 연결로 정돈한 서울 지하철 게임 노선도입니다. 회색 점선은 순환 형태를 보여 주는 미포함 구간이며 이동할 수 없습니다. 포함된 역·연결만 이동할 수 있으며 전체 수도권 노선도는 아닙니다. 두 말을 도착시키면 승리. 윷·모·잡기는 추가 턴, 같은 역의 내 말은 자동 업기. 목적지는 지나쳐도 도착 인정. 30라운드 제한. 서버 재시작 시 방이 사라집니다.</section></main><script>
+*{box-sizing:border-box}body{margin:0;background:#101827;color:#eef3fa;font:15px system-ui,sans-serif}main{max-width:900px;margin:auto;padding:16px}h1{font-size:26px;margin:8px 0}small,.muted{color:#a7b5cb}section{background:#1c293c;border:1px solid #34435c;border-radius:16px;padding:14px;margin:12px 0}button,input,select{font:inherit;border-radius:10px;padding:12px;border:1px solid #53637d;background:#263750;color:white;min-height:44px}button{cursor:pointer;background:#3a64a5;font-weight:700}button:disabled{opacity:.45}input,select{width:100%;margin:5px 0}button.primary{background:#62e0ad;color:#10291e;border:0;width:100%}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.map{overflow:auto;background:#ffffff;border-radius:12px;max-height:60vh;touch-action:pan-x pan-y}.map.can-pan,.map.can-pan .station{cursor:grab}.map.dragging,.map.dragging .station{cursor:grabbing}.map.can-pan{user-select:none}svg{display:block;width:100%;height:auto}svg text{font-size:17px;font-weight:500;fill:#243247;paint-order:stroke;stroke:#ffffff;stroke-width:5px;stroke-linejoin:round;pointer-events:none}svg .station{cursor:pointer}svg .hit{fill:transparent;stroke:none}svg .reachable{stroke:#f9dc6b;stroke-width:3;fill:#846b1c}#notice{color:#f6cb70;min-height:22px}#players{display:flex;gap:8px;flex-wrap:wrap}.player{padding:8px;border:1px solid #43516b;border-radius:10px;flex:1;min-width:120px}.active{border-color:#62e0ad}.choice{width:100%;text-align:left;margin:5px 0}.choice span{display:block;font-weight:400;font-size:13px}.log{font-size:13px;max-height:100px;overflow:auto}#moves{max-height:160px;overflow:auto;display:flex;gap:6px;flex-wrap:wrap}#moves button{font-size:12px;padding:7px}#game[hidden],#lobby[hidden]{display:none}label{font-size:12px;color:#bac9dc}
+</style><main><small>SEOUL LINE / PLAYTEST 0.1</small><h1>서울행 · 증강 윷놀이</h1><div class="muted">친구 또는 AI와 목적지까지 달려가세요.</div><div id="notice"></div><section id="lobby"><p class="muted" style="font-size:13px">카카오톡 등 앱 안에서 열었다면 메뉴에서 Chrome·Safari로 연 뒤 입장하세요. 같은 브라우저에서는 탭을 닫아도 방에 복귀할 수 있습니다.</p><label>닉네임</label><input id="name" maxlength="16" placeholder="승객"><div class="row"><div><label>출발역</label><select id="start"></select></div><div><label>도착역</label><select id="goal"></select></div></div><button class="primary" id="ai" style="margin:8px 0">AI와 1대1 시작</button><button class="primary" id="create">친구 대전 방 만들기</button><hr><input id="code" placeholder="친구 방 코드" maxlength="6"><button class="primary" id="join">친구 방 입장</button></section><div id="game" hidden><section><div class="row"><strong id="room"></strong><button id="share">초대 링크 복사</button><button id="leave">나가기</button></div><div id="route"></div><div id="players"></div><div id="status"></div><button id="begin" class="primary" hidden>경기 시작</button><div id="augment"></div></section><section><div class="row"><strong id="turn"></strong><button id="roll">윷 던지기</button></div><div id="result"></div><div class="row"><button id="p0">말 1</button><button id="p1">말 2</button></div><div id="moves"></div><small>노란 역을 누르거나 위 목록에서 이동할 역을 선택하세요. 확대해서 역 이름을 확인하고 지도를 움직이세요. PC에서는 확대한 지도를 마우스로 잡아끌 수 있습니다. 큰 흰 원은 게임 내 환승역입니다.</small><div class="row" style="margin:8px 0"><button id="zoomOut" aria-label="지도 축소">−</button><button id="zoomFit">전체 보기</button><button id="zoomIn" aria-label="지도 확대">＋</button></div><div id="lineLegend" class="row" style="margin:8px 0;font-size:12px"></div><div class="map" id="mapViewport"><svg id="map" viewBox="0 0 1500 1230" role="img" aria-label="서울 지하철 게임 구간 노선도"></svg></div></section><section><strong>경기 기록</strong><div class="log" id="log"></div></section></div><section class="muted">직선과 45도 연결로 정돈한 서울 지하철 게임 노선도입니다. 회색 점선은 순환 형태를 보여 주는 미포함 구간이며 이동할 수 없습니다. 포함된 역·연결만 이동할 수 있으며 전체 수도권 노선도는 아닙니다. 두 말을 도착시키면 승리. 윷·모·잡기는 추가 턴, 같은 역의 내 말은 자동 업기. 목적지는 지나쳐도 도착 인정. 30라운드 제한. 서버 재시작 시 방이 사라집니다.</section></main><script>
 const L=__LINES__, C=__COLORS__, A=__AUGS__, stations=[...new Set(L.flat())], $=id=>document.getElementById(id);
 let auth=null,s=null,piece=0,busy=false,selectedPath=null,mapZoom=1;
 const PC=['#ff7272','#65b6ff','#ffd46b','#c9a1ff'];
@@ -281,10 +317,10 @@ window.addEventListener('online',()=>refresh(true));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true);});
 window.addEventListener('pageshow',()=>refresh(true));
 function btn(text,fn,cls=''){let b=el('button',{class:cls},text);b.onclick=fn;return b}
-function render(){if(!s)return;$('lobby').hidden=true;$('game').hidden=false;$('room').textContent='방 '+s.code;$('route').textContent=s.start+' → '+s.goal+' · '+s.round+'라운드';let me=s.players[s.me];$('players').replaceChildren(...s.players.map((p,i)=>{let d=el('div',{class:'player '+(s.turn===i?'active':'')});d.append(el('strong',{style:'color:'+PC[i]},p.name+(i===s.me?' (나)':'')),el('div',{},p.pos.map(x=>x===null?'완주':x).join(' / ')),el('small',{},p.aug.map(x=>A[x][0]).join(' · ')));return d}));
-$('begin').hidden=s.started||s.me!==0;$('begin').disabled=s.players.length<2;$('status').textContent=s.winner!==null?(s.winner<0?'라운드 제한 · 무승부':s.players[s.winner].name+' 승리!'):s.started?'':'친구가 들어오면 시작하세요.';
+function render(){if(!s)return;$('lobby').hidden=true;$('game').hidden=false;$('room').textContent=(s.mode==='ai'?'AI 연습 · ':'방 ')+s.code;$('share').hidden=s.mode==='ai';$('route').textContent=s.start+' → '+s.goal+' · '+s.round+'라운드';let me=s.players[s.me];$('players').replaceChildren(...s.players.map((p,i)=>{let d=el('div',{class:'player '+(s.turn===i?'active':'')});d.append(el('strong',{style:'color:'+PC[i]},p.name+(i===s.me?' (나)':'')),el('div',{},p.pos.map(x=>x===null?'완주':x).join(' / ')),el('small',{},p.aug.map(x=>A[x][0]).join(' · ')));return d}));
+$('begin').hidden=s.started||s.me!==0;$('begin').disabled=s.players.length<2;$('status').textContent=s.winner!==null?(s.winner<0?'라운드 제한 · 무승부':s.players[s.winner].name+' 승리!'):s.started?(s.waitingForAugments?'증강 선택을 기다리는 중입니다.':s.players[s.turn].bot?'AI가 이동을 고르고 있습니다.':''): '친구가 들어오면 시작하세요.';
 $('augment').replaceChildren();if(me.choices?.length){$('augment').append(el('h3',{},'증강 3택 1'));me.choices.forEach(n=>{let b=btn(A[n][0],()=>perform('augment',{n}),'choice');b.append(el('span',{},A[n][1]));$('augment').append(b)})}
-$('turn').textContent=s.started?s.players[s.turn].name+'의 턴':'대기 중';$('roll').disabled=!s.started||s.turn!==s.me||s.roll!==0||s.winner!==null||!!me.choices?.length;$('result').textContent=s.roll?'결과: '+['','도','개','걸','윷','모'][s.roll]+' ('+s.roll+')':'윷을 던지세요';
+$('turn').textContent=s.started?s.players[s.turn].name+'의 턴':'대기 중';$('roll').disabled=!s.started||s.turn!==s.me||s.roll!==0||s.winner!==null||s.waitingForAugments;$('result').textContent=s.roll?'결과: '+['','도','개','걸','윷','모'][s.roll]+' ('+s.roll+')':'윷을 던지세요';
 for(let i=0;i<2;i++){let b=$('p'+i);b.textContent='말 '+(i+1)+' · '+(me.pos[i]===null?'완주':me.pos[i]||'대기');b.disabled=me.pos[i]===null||!s.moves.length;b.style.outline=piece===i?'2px solid #62e0ad':'none'}
 if(me.pos[piece]===null)piece=1-piece;
 let available=s.moves[piece]||{};$('moves').replaceChildren(...Object.keys(available).sort().map(n=>btn(n,()=>perform('move',{piece,dest:n}))));draw(available);setMapZoom(mapZoom);$('log').replaceChildren(...s.log.slice().reverse().map(x=>el('div',{},x)))}
@@ -295,6 +331,7 @@ function setMapZoom(next,reset=false){
  mapZoom=Math.max(1,Math.min(4,next));
  const width=Math.min(box.clientWidth,innerHeight*.60*1500/1230)*mapZoom;
  map.style.width=width+'px';
+ box.classList.toggle('can-pan',mapZoom>1);
  box.scrollLeft=reset?0:cx*width-box.clientWidth/2;
  box.scrollTop=reset?0:cy*width-box.clientHeight/2;
  $('zoomOut').disabled=mapZoom<=1;$('zoomIn').disabled=mapZoom>=4;
@@ -303,6 +340,37 @@ $('zoomIn').onclick=()=>setMapZoom(mapZoom+.5);
 $('zoomOut').onclick=()=>setMapZoom(mapZoom-.5);
 $('zoomFit').onclick=()=>setMapZoom(1,true);
 window.addEventListener('resize',()=>setMapZoom(mapZoom));
+// Capture only after a real drag: an ordinary press/release still selects a station.
+const mapViewport=$('mapViewport');let mapDrag=null,suppressMapClick=false;
+mapViewport.addEventListener('pointerdown',e=>{
+ if(e.pointerType!=='mouse'||e.button!==0)return;
+ suppressMapClick=false;
+ if(mapZoom<=1)return;
+ const b=mapViewport.getBoundingClientRect();
+ if(e.clientX>=b.left+mapViewport.clientWidth||e.clientY>=b.top+mapViewport.clientHeight)return;
+ mapDrag={id:e.pointerId,x:e.clientX,y:e.clientY,left:mapViewport.scrollLeft,top:mapViewport.scrollTop,moved:false};
+ e.preventDefault();
+});
+window.addEventListener('pointermove',e=>{
+ if(!mapDrag||mapDrag.id!==e.pointerId)return;
+ const dx=e.clientX-mapDrag.x,dy=e.clientY-mapDrag.y;
+ if(!mapDrag.moved&&Math.hypot(dx,dy)<5)return;
+ if(!mapDrag.moved){mapDrag.moved=true;suppressMapClick=true;mapViewport.setPointerCapture(e.pointerId);mapViewport.classList.add('dragging');}
+ mapViewport.scrollLeft=mapDrag.left-dx;mapViewport.scrollTop=mapDrag.top-dy;
+ e.preventDefault();
+});
+function finishMapDrag(e){
+ if(!mapDrag||e.pointerId!==mapDrag.id)return;
+ const id=mapDrag.id;mapDrag=null;mapViewport.classList.remove('dragging');
+ if(mapViewport.hasPointerCapture(id))mapViewport.releasePointerCapture(id);
+}
+window.addEventListener('pointerup',finishMapDrag);
+window.addEventListener('pointercancel',finishMapDrag);
+mapViewport.addEventListener('lostpointercapture',finishMapDrag);
+window.addEventListener('blur',()=>{mapDrag=null;mapViewport.classList.remove('dragging');});
+mapViewport.addEventListener('click',e=>{
+ if(suppressMapClick){suppressMapClick=false;e.preventDefault();e.stopImmediatePropagation();}
+},true);
 // Draw separate track layers: a crossing without a station circle is not a transfer.
 function draw(av){
  const m=$('map');m.replaceChildren();
@@ -352,7 +420,7 @@ function draw(av){
  });
 }
 L.forEach((_,i)=>$('lineLegend').append(el('span',{style:'flex:0 0 auto;border-radius:12px;padding:3px 8px;background:'+C[i]+';color:white'},(i+1)+'호선')));
-$('create').onclick=()=>perform('create',{name:$('name').value,start:$('start').value,goal:$('goal').value});$('join').onclick=()=>{const code=$('code').value.trim().toUpperCase(),saved=recovery.rooms[code];if(validCredential(saved)){auth={code:saved.code,token:saved.token};s=null;refresh(true);}else perform('join',{name:$('name').value,code});};$('begin').onclick=()=>perform('start');$('roll').onclick=()=>perform('roll');$('p0').onclick=()=>{piece=0;render()};$('p1').onclick=()=>{piece=1;render()};$('share').onclick=async()=>{let url=location.origin+'/?room='+s.code;try{await navigator.clipboard.writeText(url);$('notice').textContent='초대 링크 복사 완료'}catch{$('notice').textContent=url}};$('leave').onclick=()=>{forgetCurrent();history.replaceState(null,'','/');$('notice').textContent='이 브라우저의 방 복귀 정보를 지웠습니다.';};setInterval(refresh,1000);refresh();
+$('ai').onclick=()=>perform('create',{mode:'ai',name:$('name').value,start:$('start').value,goal:$('goal').value});$('create').onclick=()=>perform('create',{name:$('name').value,start:$('start').value,goal:$('goal').value});$('join').onclick=()=>{const code=$('code').value.trim().toUpperCase(),saved=recovery.rooms[code];if(validCredential(saved)){auth={code:saved.code,token:saved.token};s=null;refresh(true);}else perform('join',{name:$('name').value,code});};$('begin').onclick=()=>perform('start');$('roll').onclick=()=>perform('roll');$('p0').onclick=()=>{piece=0;render()};$('p1').onclick=()=>{piece=1;render()};$('share').onclick=async()=>{let url=location.origin+'/?room='+s.code;try{await navigator.clipboard.writeText(url);$('notice').textContent='초대 링크 복사 완료'}catch{$('notice').textContent=url}};$('leave').onclick=()=>{forgetCurrent();history.replaceState(null,'','/');$('notice').textContent='이 브라우저의 방 복귀 정보를 지웠습니다.';};setInterval(refresh,1000);refresh();
 </script></html>'''.replace('__LINES__',json.dumps(LINES,ensure_ascii=False)).replace('__COLORS__',json.dumps(COLORS)).replace('__AUGS__',json.dumps(A,ensure_ascii=False))
 class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
